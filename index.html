@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>圖片濾鏡與編輯器 (Pro 版)</title>
+  <style>
+    :root {
+      --bg-color: #12181b;
+      --panel-bg: #1e262c;
+      --section-bg: #2a343d;
+      --primary: #3498db;
+      --success: #2ecc71;
+      --danger: #e74c3c;
+      --text: #ecf0f1;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text);
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .editor-container {
+      background: var(--panel-bg);
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 25px;
+      max-width: 1000px;
+      width: 100%;
+    }
+
+    /* 畫布區域 */
+    .canvas-wrapper {
+      flex: 1 1 500px;
+      /* 棋盤格背景，用來凸顯圖片邊界與透明度 */
+      background-color: #222;
+      background-image: 
+        linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%, #111),
+        linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%, #111);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+      border-radius: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 400px;
+      overflow: hidden;
+      border: 2px solid var(--section-bg);
+    }
+
+    canvas {
+      max-width: 100%;
+      max-height: 70vh;
+      object-fit: contain;
+      cursor: crosshair;
+    }
+
+    /* 控制面板區域 */
+    .controls-panel {
+      flex: 1 1 300px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      max-height: 70vh;
+      overflow-y: auto;
+      padding-right: 5px;
+    }
+
+    /* 自訂捲軸 */
+    .controls-panel::-webkit-scrollbar { width: 6px; }
+    .controls-panel::-webkit-scrollbar-thumb { background: var(--section-bg); border-radius: 10px; }
+
+    .control-section {
+      background: var(--section-bg);
+      padding: 15px;
+      border-radius: 8px;
+      border-left: 4px solid var(--primary);
+    }
+
+    .control-section h3 {
+      margin: 0 0 15px 0;
+      font-size: 16px;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 12px;
+    }
+
+    .control-group:last-child { margin-bottom: 0; }
+    .control-group label { margin-bottom: 5px; font-size: 13px; color: #bbb; }
+
+    /* 表單元件美化 */
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+      accent-color: var(--primary);
+    }
+
+    input[type="text"], input[type="color"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #444;
+      border-radius: 4px;
+      background: #1a2228;
+      color: white;
+      font-family: inherit;
+    }
+
+    /* 按鈕樣式 */
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 14px;
+      transition: all 0.3s ease;
+      color: white;
+    }
+
+    .btn-upload { background: var(--primary); }
+    .btn-download { background: var(--success); font-size: 16px; margin-top: 10px; padding: 15px; }
+    .btn-crop-toggle { background: #f39c12; }
+    .btn-crop-apply { background: var(--danger); }
+    
+    button:hover { opacity: 0.8; transform: translateY(-2px); }
+    button:active { transform: translateY(0); }
+    button:disabled { background: #555; cursor: not-allowed; opacity: 0.5; transform: none; }
+
+  </style>
+</head>
+<body>
+
+  <div class="editor-container">
+    <!-- 左側畫布區 -->
+    <div class="canvas-wrapper">
+      <canvas id="canvas"></canvas>
+    </div>
+    
+    <!-- 右側控制區 -->
+    <div class="controls-panel">
+      <!-- 隱藏原生上傳 -->
+      <input type="file" id="upload" accept="image/*" style="display: none;">
+      <button class="btn-upload" onclick="document.getElementById('upload').click()">📂 選擇/上傳圖片</button>
+
+      <!-- 濾鏡區 -->
+      <div class="control-section">
+        <h3>🎨 濾鏡調整 (Filters)</h3>
+        <div class="control-group">
+          <label>亮度 (Brightness)</label>
+          <input type="range" class="filter-slider" id="brightness" min="0" max="200" value="100">
+        </div>
+        <div class="control-group">
+          <label>對比 (Contrast)</label>
+          <input type="range" class="filter-slider" id="contrast" min="0" max="200" value="100">
+        </div>
+        <div class="control-group">
+          <label>飽和度 (Saturate)</label>
+          <input type="range" class="filter-slider" id="saturate" min="0" max="200" value="100">
+        </div>
+        <div class="control-group">
+          <label>模糊 (Blur)</label>
+          <input type="range" class="filter-slider" id="blur" min="0" max="10" value="0" step="0.1">
+        </div>
+      </div>
+
+      <!-- 裁剪區 -->
+      <div class="control-section">
+        <h3>✂️ 裁剪 (Crop)</h3>
+        <p style="font-size: 12px; color: #888; margin: 0 0 10px 0;">開啟後，在圖片上按住滑鼠拖曳框選範圍。</p>
+        <div class="btn-group">
+          <button class="btn-crop-toggle" id="btn-crop-toggle">開啟裁剪模式</button>
+          <button class="btn-crop-apply" id="btn-crop-apply" disabled>確認裁剪</button>
+        </div>
+      </div>
+
+      <!-- 浮水印區 -->
+      <div class="control-section">
+        <h3>©️ 浮水印 (Watermark)</h3>
+        <div class="control-group">
+          <label>浮水印文字</label>
+          <input type="text" id="wm-text" placeholder="輸入文字 (如: @MyPhoto)">
+        </div>
+        <div class="control-group">
+          <label>顏色與透明度</label>
+          <div style="display: flex; gap: 10px;">
+            <input type="color" id="wm-color" value="#ffffff" style="width: 50px; padding: 0;">
+            <input type="range" id="wm-opacity" min="0" max="1" step="0.05" value="0.8">
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-download" id="download">⬇️ 下載編輯後圖片</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const uploadInput = document.getElementById('upload');
+    const downloadBtn = document.getElementById('download');
+    
+    // UI 控制元件
+    const filterSliders = document.querySelectorAll('.filter-slider');
+    const wmTextInput = document.getElementById('wm-text');
+    const wmColorInput = document.getElementById('wm-color');
+    const wmOpacityInput = document.getElementById('wm-opacity');
+    
+    // 裁剪元件
+    const btnCropToggle = document.getElementById('btn-crop-toggle');
+    const btnCropApply = document.getElementById('btn-crop-apply');
+
+    let img = new Image();
+    
+    // 裁剪狀態變數
+    let isCropMode = false;
+    let isDragging = false;
+    let cropBox = { x: 0, y: 0, w: 0, h: 0 };
+    let startX = 0, startY = 0;
+
+    // 1. 處理圖片上傳
+    uploadInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // 2. 圖片載入後初始化畫布
+    img.onload = () => {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      // 確保退出裁剪模式
+      isCropMode = false;
+      updateCropUI();
+      renderCanvas();
+    };
+
+    // 3. 核心繪製邏輯 (整合濾鏡、浮水印、裁剪框)
+    function renderCanvas() {
+      if (!img.src) return;
+
+      // 取得濾鏡數值
+      const brightness = document.getElementById('brightness').value;
+      const contrast = document.getElementById('contrast').value;
+      const saturate = document.getElementById('saturate').value;
+      const blur = document.getElementById('blur').value;
+
+      // 清空畫布
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // --- A. 繪製並套用濾鏡的圖片 ---
+      ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%) blur(${blur}px)`;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      // 取消濾鏡，以免影響浮水印與裁剪外框
+      ctx.filter = 'none';
+
+      // --- B. 繪製浮水印 ---
+      const wmText = wmTextInput.value;
+      if (wmText) {
+        ctx.globalAlpha = wmOpacityInput.value;
+        ctx.fillStyle = wmColorInput.value;
+        
+        // 讓浮水印大小依賴圖片寬度，避免高畫質時字體太小
+        const fontSize = Math.max(20, Math.floor(canvas.width / 25));
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        // 繪製在右下角 (留一些邊距)
+        const padding = fontSize / 2;
+        ctx.fillText(wmText, canvas.width - padding, canvas.height - padding);
+        ctx.globalAlpha = 1.0; // 恢復透明度
+      }
+
+      // --- C. 繪製裁剪框 ---
+      if (isCropMode && cropBox.w !== 0 && cropBox.h !== 0) {
+        ctx.strokeStyle = '#e74c3c'; // 紅色外框
+        ctx.lineWidth = Math.max(2, canvas.width / 300);
+        ctx.setLineDash([10, 10]); // 虛線
+        
+        // 畫一個半透明遮罩蓋住非裁剪區 (視覺優化)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.beginPath();
+        ctx.rect(0, 0, canvas.width, canvas.height); // 整張圖
+        ctx.rect(cropBox.x, cropBox.y, cropBox.w, cropBox.h); // 挖空裁剪區 (利用奇偶環繞規則)
+        ctx.fill("evenodd");
+
+        // 畫裁剪框的邊線
+        ctx.strokeRect(cropBox.x, cropBox.y, cropBox.w, cropBox.h);
+        ctx.setLineDash([]); // 恢復實線
+      }
+    }
+
+    // 監聽濾鏡與浮水印變動
+    [...filterSliders, wmTextInput, wmColorInput, wmOpacityInput].forEach(el => {
+      el.addEventListener('input', renderCanvas);
+    });
+
+    // 4. 裁剪功能實作
+    function updateCropUI() {
+      if (isCropMode) {
+        btnCropToggle.textContent = '❌ 取消裁剪';
+        btnCropToggle.style.background = '#7f8c8d';
+        btnCropApply.disabled = false;
+        canvas.style.cursor = 'crosshair';
+      } else {
+        btnCropToggle.textContent = '開啟裁剪模式';
+        btnCropToggle.style.background = '#f39c12';
+        btnCropApply.disabled = true;
+        canvas.style.cursor = 'default';
+        cropBox = { x: 0, y: 0, w: 0, h: 0 };
+      }
+    }
+
+    btnCropToggle.addEventListener('click', () => {
+      if (!img.src) return alert('請先上傳圖片！');
+      isCropMode = !isCropMode;
+      updateCropUI();
+      renderCanvas();
+    });
+
+    // 取得滑鼠在 Canvas 上的真實座標 (需處理 CSS 縮放問題)
+    function getMousePos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!isCropMode) return;
+      isDragging = true;
+      const pos = getMousePos(e);
+      startX = pos.x;
+      startY = pos.y;
+      cropBox = { x: startX, y: startY, w: 0, h: 0 };
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (!isDragging || !isCropMode) return;
+      const pos = getMousePos(e);
+      cropBox.w = pos.x - startX;
+      cropBox.h = pos.y - startY;
+      renderCanvas();
+    });
+
+    canvas.addEventListener('mouseup', () => {
+      if (!isDragging || !isCropMode) return;
+      isDragging = false;
+      
+      // 正規化：處理往左上角反向拖曳時產生負數寬高的情況
+      if (cropBox.w < 0) { cropBox.x += cropBox.w; cropBox.w = Math.abs(cropBox.w); }
+      if (cropBox.h < 0) { cropBox.y += cropBox.h; cropBox.h = Math.abs(cropBox.h); }
+    });
+
+    // 執行裁剪
+    btnCropApply.addEventListener('click', () => {
+      if (!cropBox.w || !cropBox.h) return alert('請先在圖片上拖曳框選要裁剪的範圍！');
+      
+      // 建立一個暫存的畫布來擷取圖片
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = cropBox.w;
+      tempCanvas.height = cropBox.h;
+      const tCtx = tempCanvas.getContext('2d');
+      
+      // 從"原圖"中擷取選擇的區塊，而非從已套用濾鏡的畫布擷取，這樣濾鏡才能繼續調整
+      tCtx.drawImage(
+        img, 
+        cropBox.x, cropBox.y, cropBox.w, cropBox.h, // 來源原圖區塊
+        0, 0, cropBox.w, cropBox.h                  // 繪製到暫存畫布的目標區域
+      );
+
+      // 將擷取下來的圖轉為 DataURL，並設為新的底圖
+      img.src = tempCanvas.toDataURL('image/png');
+      // 注意：重新設定 img.src 會觸發上方的 img.onload 事件，進而自動調整畫布大小、退出裁剪模式並重新渲染。
+    });
+
+    // 5. 處理圖片下載
+    downloadBtn.addEventListener('click', () => {
+      if (!img.src) return alert('請先上傳圖片！');
+
+      // 為了避免將「裁剪紅框」一起下載下來，先強制作為非裁剪模式渲染一次
+      const wasCropMode = isCropMode;
+      if (wasCropMode) {
+        isCropMode = false;
+        renderCanvas();
+      }
+      
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      
+      const link = document.createElement('a');
+      link.download = 'edited-image.jpg';
+      link.href = dataUrl;
+      link.click();
+
+      // 如果原本是裁剪模式，恢復它
+      if (wasCropMode) {
+        isCropMode = true;
+        renderCanvas();
+      }
+    });
+  </script>
+</body>
+</html>
